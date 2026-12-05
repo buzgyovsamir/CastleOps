@@ -5,62 +5,70 @@ import org.springframework.stereotype.Service;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-
 
 @Service
 public final class GameService {
 
-    private final ConcurrentMap<UUID, GameSession> sessions =
-            new ConcurrentHashMap<>();
+    private final RedisGameStore gameStore;
+
+    public GameService(RedisGameStore gameStore) {
+        this.gameStore = gameStore;
+    }
 
     public GameSnapshot createGame(UUID creatorId) {
         Objects.requireNonNull(creatorId, "Creator ID cannot be null");
 
         while (true) {
-            UUID gameId = UUID.randomUUID();
-            GameSession session = new GameSession(gameId, creatorId);
+            GameSession session = new GameSession(UUID.randomUUID(), creatorId);
 
-            GameSession existingSession =
-                    sessions.putIfAbsent(gameId, session);
-
-            if (existingSession == null) {
+            if (gameStore.create(session.save())) {
                 return session.getSnapshot();
             }
         }
     }
 
+    public GameSnapshot getGame(UUID gameId) {
+        return GameSession.restore(findGame(gameId)).getSnapshot();
+    }
+
     public GameSnapshot joinGame(UUID gameId, UUID playerId) {
         Objects.requireNonNull(playerId, "Player ID cannot be null");
 
-        return findSession(gameId).joinAndGetSnapshot(playerId);
+        SavedGame saved = findGame(gameId);
+        GameSession session = GameSession.restore(saved);
+        session.join(playerId);
+
+        return saveUpdate(session, saved.version());
     }
 
-    public GameSnapshot getGame(UUID gameId) {
-        return findSession(gameId).getSnapshot();
-    }
-
-    public GameSnapshot makeMove(
-            UUID gameId,
-            UUID playerId,
-            Move move
-    ) {
+    public GameSnapshot makeMove(UUID gameId, UUID playerId, Move move) {
         Objects.requireNonNull(playerId, "Player ID cannot be null");
         Objects.requireNonNull(move, "Move cannot be null");
 
-        return findSession(gameId).makeMoveAndGetSnapshot(playerId, move);
-    }
+        SavedGame saved = findGame(gameId);
+        GameSession session = GameSession.restore(saved);
 
-    private GameSession findSession(UUID gameId) {
-        Objects.requireNonNull(gameId, "Game ID cannot be null");
-
-        GameSession session = sessions.get(gameId);
-
-        if (session == null) {
-            throw new GameNotFoundException(gameId);
+        if (!session.makeMove(playerId, move)) {
+            throw new IllegalArgumentException("The move is not legal");
         }
 
-        return session;
+        return saveUpdate(session, saved.version());
+    }
+
+    private SavedGame findGame(UUID gameId) {
+        Objects.requireNonNull(gameId, "Game ID cannot be null");
+
+        return gameStore.find(gameId)
+                .orElseThrow(() -> new GameNotFoundException(gameId));
+    }
+
+    private GameSnapshot saveUpdate(GameSession session, long expectedVersion) {
+        if (!gameStore.update(session.save(), expectedVersion)) {
+            throw new IllegalStateException(
+                    "The game changed before this update could be saved"
+            );
+        }
+
+        return session.getSnapshot();
     }
 }

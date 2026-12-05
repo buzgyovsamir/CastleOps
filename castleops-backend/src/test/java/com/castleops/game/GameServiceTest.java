@@ -6,14 +6,18 @@ import com.castleops.chess.model.PieceColor;
 import com.castleops.chess.model.PieceType;
 import com.castleops.chess.model.Position;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@SpringBootTest
 class GameServiceTest {
 
-    private final GameService service = new GameService();
+    @Autowired
+    private GameService service;
 
     @Test
     void shouldCreateAndRetrieveGame() {
