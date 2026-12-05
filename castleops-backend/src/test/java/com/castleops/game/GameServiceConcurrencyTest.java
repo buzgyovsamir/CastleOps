@@ -4,6 +4,8 @@ import com.castleops.chess.model.Move;
 import com.castleops.chess.model.PieceColor;
 import com.castleops.chess.model.Position;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
 import java.util.UUID;
@@ -16,9 +18,11 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@SpringBootTest
 class GameServiceConcurrencyTest {
 
-    private final GameService service = new GameService();
+    @Autowired
+    private GameService service;
 
     @Test
     void shouldAllowOnlyOneOpponentToJoinConcurrently() throws Exception {

@@ -55,8 +55,12 @@ Each player sees the board from their own side. The interface shows whose turn i
 | Java chess engine | Legal moves, king safety, position history and game results. The engine is independent of Spring and WebSocket |
 | PostgreSQL, Spring Data JPA and Flyway | Persistent accounts, account queries and versioned schema migrations |
 | Docker Compose and GitHub Actions | Local deployment, automated verification and container image publishing |
+| Redis | Stores active games, accepted move history and game versions |
 
-**Storage boundary:** Accounts survive container recreation through the PostgreSQL volume. Active games live in the backend process. Restarting that process clears the games.
+**Storage:** PostgreSQL stores player accounts. Redis stores each game's player IDs,
+version and accepted move history. After a backend restart, Spring restores the
+position by replaying the moves, and players can continue using the same game ID.
+Players may need to sign in again after the restart.
 
 ## REST API and real-time updates
 
