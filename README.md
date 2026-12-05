@@ -136,6 +136,19 @@ The k6 scenario in `load-tests/login.js` exercises the running Compose stack thr
 | 5 virtual users, 30 seconds | 135 | 4.42 | 118.47 ms | 149.09 ms | 270/270 |
 
 Each iteration checks both the CSRF response (`200`) and the login response (`204`). These two short runs provide a local baseline for future comparisons. Maximum capacity and gameplay performance remain unmeasured.
+## Gameplay performance baseline
+
+One k6 virtual user ran 20 games sequentially against the local Docker Compose stack.
+In each game, two accounts signed in using separate sessions. White created the game,
+Black joined, and the players made the opening moves `e2-e4` and `e7-e5`.
+The script checked the game version, side to move and final pawn positions.
+
+| Games | Accepted moves | Mean move time | Median | p95 | Passed checks | HTTP failures |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | 40 | 8.10 ms | 7.76 ms | 11.13 ms | 300/300 | 0/200 |
+
+The `move_duration` metric measures the HTTP response time for an accepted move.
+Concurrent games and WebSocket delivery latency require separate measurements.
 
 ## CI and container images
 
