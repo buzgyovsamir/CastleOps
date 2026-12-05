@@ -14,6 +14,7 @@ public final class GameSession {
     private final UUID id;
     private final UUID whitePlayerId;
     private final ChessGame chessGame;
+    private final List<Move> moveHistory = new ArrayList<>();
     private long version = 0;
 
     private UUID blackPlayerId;
@@ -73,6 +74,7 @@ public final class GameSession {
         boolean moveAccepted = chessGame.makeMove(move);
 
         if (moveAccepted) {
+            moveHistory.add(move);
             version++;
         }
 
@@ -124,6 +126,36 @@ public final class GameSession {
         }
 
         return getSnapshot();
+    }
+
+    public synchronized SavedGame save() {
+        return new SavedGame(id, whitePlayerId, blackPlayerId, version, moveHistory);
+    }
+
+    public static GameSession restore(SavedGame saved) {
+        Objects.requireNonNull(saved, "Saved game cannot be null");
+
+        GameSession session = new GameSession(saved.gameId(), saved.whitePlayerId());
+
+        if (saved.blackPlayerId() != null) {
+            session.join(saved.blackPlayerId());
+        }
+
+        for (Move move : saved.moves()) {
+            UUID playerId = session.chessGame.getCurrentTurn() == PieceColor.WHITE
+                    ? saved.whitePlayerId()
+                    : saved.blackPlayerId();
+
+            if (!session.makeMove(playerId, move)) {
+                throw new IllegalArgumentException("Saved game contains an illegal move");
+            }
+        }
+
+        if (session.version != saved.version()) {
+            throw new IllegalArgumentException("Saved game version does not match its history");
+        }
+
+        return session;
     }
 
     private PieceColor getPlayerColor(UUID playerId) {
