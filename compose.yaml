@@ -19,11 +19,14 @@ services:
     build:
       context: ./castleops-backend
     environment:
+      SPRING_DATA_REDIS_HOST: redis
       CASTLEOPS_DB_URL: jdbc:postgresql://postgres:5432/castleops
       CASTLEOPS_DB_USERNAME: castleops
       CASTLEOPS_DB_PASSWORD: ${CASTLEOPS_DB_PASSWORD:?Set CASTLEOPS_DB_PASSWORD in .env}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
@@ -46,6 +49,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    ports:
+      - "127.0.0.1:6379:6379"
 
 volumes:
   postgres-data:
