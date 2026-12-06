@@ -11,7 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
+import jakarta.servlet.http.Cookie;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -49,11 +49,11 @@ class GameControllerTest {
         RegisteredUser white = registrationService.register("GameFlowWhite", password);
         RegisteredUser black = registrationService.register("GameFlowBlack", password);
 
-        MockHttpSession whiteSession = login(white.username(), password);
-        MockHttpSession blackSession = login(black.username(), password);
+        Cookie whiteSession = login(white.username(), password);
+        Cookie blackSession = login(black.username(), password);
 
         MvcResult created = mockMvc.perform(post("/api/games")
-                        .session(whiteSession)
+                        .cookie(whiteSession)
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.whitePlayerId").value(white.id().toString()))
@@ -64,7 +64,7 @@ class GameControllerTest {
         UUID gameId = UUID.fromString(location.substring("/api/games/".length()));
 
         mockMvc.perform(post("/api/games/{gameId}/join", gameId)
-                        .session(blackSession)
+                        .cookie(blackSession)
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.whitePlayerId").value(white.id().toString()))
@@ -72,7 +72,7 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.currentTurn").value("WHITE"));
 
-        mockMvc.perform(get("/api/auth/me").session(whiteSession))
+        mockMvc.perform(get("/api/auth/me").cookie(whiteSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value(white.username()));
 
@@ -91,10 +91,10 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.pieces[?(@.square == 'd4')]").isEmpty());
     }
 
-    private ResultActions move(UUID gameId, MockHttpSession session,
+    private ResultActions move(UUID gameId, Cookie session,
                                String from, String to) throws Exception {
         return mockMvc.perform(post("/api/games/{gameId}/moves", gameId)
-                .session(session)
+                .cookie(session)
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -102,7 +102,7 @@ class GameControllerTest {
                     """.formatted(from, to)));
     }
 
-    private MockHttpSession login(String username, String password) throws Exception {
+    private Cookie login(String username, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .with(csrf())
                         .param("username", username)
@@ -110,10 +110,11 @@ class GameControllerTest {
                 .andExpect(status().isNoContent())
                 .andReturn();
 
-        MockHttpSession session =
-                (MockHttpSession) result.getRequest().getSession(false);
-        assertThat(session).isNotNull();
-        return session;
+        Cookie sessionCookie = result.getResponse().getCookie("SESSION");
+        assertThat(sessionCookie)
+                .as("Session cookie returned after login")
+                .isNotNull();
+        return sessionCookie;
     }
 
     @Test
@@ -122,14 +123,14 @@ class GameControllerTest {
         var white = registrationService.register("InvalidSquareWhite", password);
         var black = registrationService.register("InvalidSquareBlack", password);
 
-        MockHttpSession whiteSession = login(white.username(), password);
-        MockHttpSession blackSession = login(black.username(), password);
+        Cookie whiteSession = login(white.username(), password);
+        Cookie blackSession = login(black.username(), password);
 
         String gameUrl = createGame(whiteSession);
         UUID gameId = UUID.fromString(gameUrl.substring(gameUrl.lastIndexOf('/') + 1));
 
         mockMvc.perform(post(gameUrl + "/join")
-                        .session(blackSession)
+                        .cookie(blackSession)
                         .with(csrf()))
                 .andExpect(status().isOk());
 
@@ -150,9 +151,9 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.status").value(404));
     }
 
-    private String createGame(MockHttpSession whiteSession) throws Exception {
+    private String createGame(Cookie whiteSession) throws Exception {
         var response = mockMvc.perform(post("/api/games")
-                        .session(whiteSession)
+                        .cookie(whiteSession)
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse();
@@ -168,8 +169,8 @@ class GameControllerTest {
         var white = registrationService.register("PublicGameWhite", password);
         var black = registrationService.register("PublicGameBlack", password);
 
-        MockHttpSession whiteSession = login(white.username(), password);
-        MockHttpSession blackSession = login(black.username(), password);
+        Cookie whiteSession = login(white.username(), password);
+        Cookie blackSession = login(black.username(), password);
 
         mockMvc.perform(post("/api/games").with(csrf()))
                 .andExpect(status().isUnauthorized());
@@ -182,7 +183,7 @@ class GameControllerTest {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post(gameUrl + "/join")
-                        .session(blackSession)
+                        .cookie(blackSession)
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
@@ -218,15 +219,15 @@ class GameControllerTest {
         var black = registrationService.register("SpectatorGameBlack", password);
         var spectator = registrationService.register("SpectatorGameViewer", password);
 
-        MockHttpSession whiteSession = login(white.username(), password);
-        MockHttpSession blackSession = login(black.username(), password);
-        MockHttpSession spectatorSession = login(spectator.username(), password);
+        Cookie whiteSession = login(white.username(), password);
+        Cookie blackSession = login(black.username(), password);
+        Cookie spectatorSession = login(spectator.username(), password);
 
         String gameUrl = createGame(whiteSession);
         UUID gameId = UUID.fromString(gameUrl.substring("/api/games/".length()));
 
         mockMvc.perform(post(gameUrl + "/join")
-                        .session(blackSession)
+                        .cookie(blackSession)
                         .with(csrf()))
                 .andExpect(status().isOk());
 
@@ -240,7 +241,7 @@ class GameControllerTest {
                 .andExpect(jsonPath("$.detail")
                         .value("The player is not a participant in this game"));
 
-        mockMvc.perform(get(gameUrl).session(spectatorSession))
+        mockMvc.perform(get(gameUrl).cookie(spectatorSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.currentTurn").value("BLACK"))

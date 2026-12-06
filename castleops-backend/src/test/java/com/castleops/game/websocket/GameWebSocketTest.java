@@ -13,7 +13,7 @@ import org.springframework.messaging.converter.SimpleMessageConverter;
 import java.nio.charset.StandardCharsets;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.*;
-import org.springframework.mock.web.MockHttpSession;
+import jakarta.servlet.http.Cookie;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -56,11 +56,11 @@ class GameWebSocketTest {
         var white = registrationService.register("WsWhite" + suffix, password);
         var black = registrationService.register("WsBlack" + suffix, password);
 
-        MockHttpSession whiteSession = login(white.username(), password);
-        MockHttpSession blackSession = login(black.username(), password);
+        Cookie whiteSession = login(white.username(), password);
+        Cookie blackSession = login(black.username(), password);
 
         String gameUrl = mockMvc.perform(post("/api/games")
-                        .session(whiteSession)
+                        .cookie(whiteSession)
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getHeader(HttpHeaders.LOCATION);
@@ -78,7 +78,7 @@ class GameWebSocketTest {
             awaitSubscriptions(topic, first, second);
 
             String joined = mockMvc.perform(post(gameUrl + "/join")
-                            .session(blackSession)
+                            .cookie(blackSession)
                             .with(csrf()))
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
@@ -101,10 +101,10 @@ class GameWebSocketTest {
         }
     }
 
-    private ResultActions move(String gameUrl, MockHttpSession session,
+    private ResultActions move(String gameUrl, Cookie session,
                                String from, String to) throws Exception {
         return mockMvc.perform(post(gameUrl + "/moves")
-                .session(session)
+                .cookie(session)
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -112,7 +112,7 @@ class GameWebSocketTest {
                     """.formatted(from, to)));
     }
 
-    private MockHttpSession login(String username, String password) throws Exception {
+    private Cookie login(String username, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .with(csrf())
                         .param("username", username)
@@ -120,10 +120,11 @@ class GameWebSocketTest {
                 .andExpect(status().isNoContent())
                 .andReturn();
 
-        MockHttpSession session =
-                (MockHttpSession) result.getRequest().getSession(false);
-        assertThat(session).isNotNull();
-        return session;
+        Cookie sessionCookie = result.getResponse().getCookie("SESSION");
+        assertThat(sessionCookie)
+                .as("Session cookie returned after login")
+                .isNotNull();
+        return sessionCookie;
     }
 
     private BlockingQueue<String> subscribe(WebSocketStompClient client, String topic)
