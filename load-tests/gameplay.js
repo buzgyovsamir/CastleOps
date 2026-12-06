@@ -6,7 +6,7 @@ const baseUrl = __ENV.BASE_URL || 'http://host.docker.internal:8081'
 const moveDuration = new Trend('move_duration', true)
 
 export const options = {
-  vus: 1,
+  vus: Number(__ENV.VUS || 1),
   iterations: Number(__ENV.GAMES || 1),
   thresholds: {
     checks: ['rate==1'],
