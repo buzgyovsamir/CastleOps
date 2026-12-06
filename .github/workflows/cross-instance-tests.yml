@@ -1,0 +1,97 @@
+name: Cross-instance tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shared-session-and-gameplay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      BACKEND_A: http://localhost:8080
+      BACKEND_B: http://localhost:8082
+      WHITE_USERNAME: CiWhite
+      BLACK_USERNAME: CiBlack
+      CASTLEOPS_DB_PASSWORD: ci-only-database-password
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install WebSocket test dependencies
+        run: python -m pip install requests websocket-client
+
+      - name: Start both backend instances
+        run: docker compose --profile replicas up -d --build --wait backend backend-b
+
+      - name: Wait for both HTTP endpoints
+        run: |
+          for backend in "$BACKEND_A" "$BACKEND_B"; do
+            curl --fail --silent --show-error \
+              --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+              --max-time 5 --output /dev/null \
+              "$backend/api/auth/csrf"
+          done
+
+      - name: Register temporary players
+        run: |
+          python - <<'PY'
+          import os
+          import secrets
+          import requests
+
+          for side, backend in [("WHITE", "BACKEND_A"), ("BLACK", "BACKEND_B")]:
+              base = os.environ[backend]
+              username = os.environ[f"{side}_USERNAME"]
+              password = secrets.token_hex(16)
+
+              with requests.Session() as session:
+                  response = session.get(f"{base}/api/auth/csrf", timeout=10)
+                  response.raise_for_status()
+                  csrf = response.json()
+
+                  response = session.post(
+                      f"{base}/api/auth/register",
+                      json={"username": username, "password": password},
+                      headers={csrf["headerName"]: csrf["token"]},
+                      timeout=10,
+                  )
+                  if response.status_code != 201:
+                      raise RuntimeError(f"Registering {username}: HTTP {response.status_code}")
+
+              print(f"::add-mask::{password}", flush=True)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                  env.write(f"{side}_PASSWORD={password}\n")
+          PY
+
+      - name: Verify that both instances recognize the same session
+        run: |
+          docker run --rm --network host \
+            -e BACKEND_A -e BACKEND_B \
+            -e WHITE_USERNAME -e WHITE_PASSWORD \
+            -v "$GITHUB_WORKSPACE/load-tests:/scripts:ro" \
+            grafana/k6 run /scripts/shared-session.js
+
+      - name: Verify cross-instance WebSocket delivery
+        run: python load-tests/cross_instance_gameplay.py
+
+      - name: Show container status and logs on failure
+        if: failure()
+        run: |
+          docker compose --profile replicas ps -a
+          docker compose --profile replicas logs --no-color --tail=100 backend backend-b
+
+      - name: Stop the test environment
+        if: always()
+        run: docker compose --profile replicas down --volumes
