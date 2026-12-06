@@ -15,7 +15,7 @@ services:
       timeout: 3s
       retries: 10
 
-  backend:
+  backend: &backend-config
     build:
       context: ./castleops-backend
     environment:
@@ -30,6 +30,12 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
+
+  backend-b:
+    <<: *backend-config
+    profiles: [ "replicas" ]
+    ports:
+      - "127.0.0.1:8082:8080"
 
   frontend:
     build:
