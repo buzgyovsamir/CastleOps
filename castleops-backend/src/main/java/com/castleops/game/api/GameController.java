@@ -9,7 +9,9 @@ import com.castleops.game.api.dto.GameResponse;
 import com.castleops.game.api.dto.MakeMoveRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.ChannelTopic;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -22,16 +24,22 @@ public class GameController {
 
     private final CurrentAccountService currentAccountService;
     private final GameService gameService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final StringRedisTemplate redis;
+    private final ChannelTopic gameUpdatesTopic;
+    private final ObjectMapper objectMapper;
 
     public GameController(
             GameService gameService,
-            SimpMessagingTemplate messagingTemplate,
-            CurrentAccountService currentAccountService
+            CurrentAccountService currentAccountService,
+            StringRedisTemplate redis,
+            ChannelTopic gameUpdatesTopic,
+            ObjectMapper objectMapper
     ) {
         this.gameService = gameService;
-        this.messagingTemplate = messagingTemplate;
         this.currentAccountService = currentAccountService;
+        this.redis = redis;
+        this.gameUpdatesTopic = gameUpdatesTopic;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping
@@ -89,10 +97,8 @@ public class GameController {
 
     private GameResponse publishGameUpdate(GameSnapshot snapshot) {
         GameResponse response = GameResponse.from(snapshot);
-        String destination = "/topic/games/" + response.gameId();
-
-        messagingTemplate.convertAndSend(destination, response);
-
+        String payload = objectMapper.writeValueAsString(response);
+        redis.convertAndSend(gameUpdatesTopic.getTopic(), payload);
         return response;
     }
 }
