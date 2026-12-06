@@ -5,3 +5,8 @@
 | Средно време за вход | 112,73 ms | 118,47 ms |
 | `p(95)` за вход | 147,67 ms | 149,09 ms |
 | Успешни проверки | 54/54 | 270/270 |
+
+| Active game storage | Accepted moves | Mean | Median | p95 | Passed checks | HTTP failures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| In-memory | 40 | 8.10 ms | 7.76 ms | 11.13 ms | 300/300 | 0/200 |
+| Redis | 40 | 13.06 ms | 11.67 ms | 19.58 ms | 300/300 | 0/200 |

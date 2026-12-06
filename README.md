@@ -151,6 +151,12 @@ The script checked the game version, side to move and final pawn positions.
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 20 | 40 | 8.10 ms | 7.76 ms | 11.13 ms | 300/300 | 0/200 |
 
+
+| Active game storage | Accepted moves | Mean | Median | p95 | Passed checks | HTTP failures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| In-memory | 40 | 8.10 ms | 7.76 ms | 11.13 ms | 300/300 | 0/200 |
+| Redis | 40 | 13.06 ms | 11.67 ms | 19.58 ms | 300/300 | 0/200 |
+
 The `move_duration` metric measures the HTTP response time for an accepted move.
 Concurrent games and WebSocket delivery latency require separate measurements.
 

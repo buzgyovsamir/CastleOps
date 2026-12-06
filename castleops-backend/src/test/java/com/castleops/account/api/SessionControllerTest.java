@@ -2,12 +2,12 @@ package com.castleops.account.api;
 
 import com.castleops.account.RegisteredUser;
 import com.castleops.account.RegistrationService;
+import jakarta.servlet.http.Cookie;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -53,21 +53,20 @@ public class SessionControllerTest {
                 .andExpect(status().isNoContent())
                 .andReturn();
 
-        MockHttpSession session =
-                (MockHttpSession) login.getRequest().getSession(false);
-        assertThat(session).isNotNull();
+        Cookie sessionCookie = login.getResponse().getCookie("SESSION");
+        assertThat(sessionCookie).isNotNull();
 
-        mockMvc.perform(get("/api/auth/me").session(session))
+        mockMvc.perform(get("/api/auth/me").cookie(sessionCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(registered.id().toString()))
                 .andExpect(jsonPath("$.username").value(username));
 
-        mockMvc.perform(post("/api/auth/logout").session(session).with(csrf()))
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(sessionCookie)
+                        .with(csrf()))
                 .andExpect(status().isNoContent());
 
-        assertThat(session.isInvalid()).isTrue();
-
-        mockMvc.perform(get("/api/auth/me"))
+        mockMvc.perform(get("/api/auth/me").cookie(sessionCookie))
                 .andExpect(status().isUnauthorized());
     }
 }
